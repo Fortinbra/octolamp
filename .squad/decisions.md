@@ -47,6 +47,31 @@
 **What:** Keep the default runtime animation in `firmware\src\led\led_strip.c` as a full-strip multi-head chase that advances multiple LEDs per frame at the existing `OCTOLAMP_FRAME_DELAY_MS`. Keep the onboard status LED off during normal runtime and reserve it for explicit fault signaling from `firmware\src\app.c`.
 **Why:** The hardware feedback indicates the prior effect was too slow. A full-strip multi-head chase keeps the seam clean between app timing and LED rendering, while making motion obvious across the full 160-LED chain without hiding speed decisions in the app loop or repurposing the onboard LED as a normal activity indicator.
 
+### 2026-04-12: Explicit animation mode seam
+**By:** Blackbeard
+**What:** Use a shared `octolamp_animation_mode_t` enum as the only cross-module representation for LED modes, keep animation rendering inside `src\led\`, and let connectivity expose portal-written mode selection as explicit state rather than strings. `firmware\include\octolamp\animation_mode.h` is the shared contract. `firmware\src\app.c` falls back to `OCTOLAMP_DEFAULT_ANIMATION_MODE` when no portal selection exists. `firmware\src\connectivity\connectivity.c` owns portal selection state.
+**Why:** The app should only resolve the active mode and advance phase. LED rendering stays near the framebuffer, while connectivity gets a narrow setter/getter seam for the captive portal without leaking portal details into the LED module.
+
+### 2026-04-12: Captive portal selection stays runtime-only for now
+**By:** Calico Jack
+**What:** The RM2 captive portal applies animation choices directly into connectivity runtime state and leaves persistence out of scope for this pass. Startup behavior stays explicit: the compiled `OCTOLAMP_DEFAULT_ANIMATION_MODE` renders before Wi-Fi is ready, after reboot/reset, and whenever no valid portal selection has been applied.
+**Why:** This preserves the seam Blackbeard added so connectivity owns mode selection, `app.c` consumes the active mode, and LED code only renders the chosen enum. If persistence is added later, it should replace the runtime-only selection source deliberately rather than layering hidden fallbacks.
+
+### 2026-04-12: Default firmware runtime approved
+**By:** Mary Read
+**What:** Firmware build artifact `firmware\build\octolamp_firmware.uf2` (33,792 bytes) passes review. `firmware\src\app.c` leaves the onboard status LED off in normal runtime and only uses it in the explicit fault loop. `firmware\src\led\led_strip.c` renders a four-head chase with dark gaps across the full strip, advancing by multiple LEDs per frame at the default 160-LED / 75 ms settings. `firmware\README.md` matches the reviewed behavior.
+**Why:** The design supports the expected hardware feedback and provides a clear seam for future animation work.
+
+### 2026-04-12: Rainbow fade and portal review gate
+**By:** Mary Read
+**What:** Future firmware work for rainbow fade mode and enhanced captive-portal animation selection requires explicit documentation of: (1) animation ownership and startup fallback behavior (default before user input, behavior after invalid/missing/unapplied input), (2) rainbow-fade rendering as uniform solid color across full strip at every frame, and (3) whether mode choice is transient or persisted. Tests and reviewer evidence must cover the exact promise.
+**Why:** The main reviewer trap is hidden state. A portal can appear to select a mode while boot-time defaults, Wi-Fi failure paths, or reboot behavior still leave the lamp in undocumented animation. This gate ensures the code and tests remove ambiguity.
+
+### 2026-04-12: Firmware flash completed
+**By:** Bartholomew Roberts (approved by Mary Read)
+**What:** Reviewed firmware artifact `C:\ws\octolamp\firmware\build\octolamp_firmware.uf2` (33,792 bytes) successfully copied to RP2040 board in BOOTSEL mode on drive D:\. Source file integrity maintained, copy operation completed without errors, drive D: disconnect indicates successful bootloader programming and device reset.
+**Why:** The board is now running the reviewed firmware revision.
+
 ## Governance
 
 - All meaningful changes require team consensus
