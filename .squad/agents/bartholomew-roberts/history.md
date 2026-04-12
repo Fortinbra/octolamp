@@ -18,7 +18,15 @@
 - Root `.gitignore` now carries repo-local tool ignores for `.copilot\` and selected `.vscode\*.json` files without masking shareable editor config wholesale.
 - Firmware build hygiene should stay explicit at the repo root: ignore `firmware\build\` plus CMake/Ninja byproducts and binary outputs, but keep `firmware\` source, docs, and checked-in configuration visible to Git.
 - Key paths for platform build hygiene are `.gitignore`, `firmware\README.md`, and generated artifacts under `firmware\build\`.
+- `firmware\cmake\pico_sdk_import.cmake` now seeds `PICO_TOOLCHAIN_PATH` from standard Windows Arm GNU Toolchain install roots when the variable is unset, so fresh firmware configure runs do not depend on PATH luck.
+- Pico SDK firmware builds still need a native host compiler environment for `pioasm` and `picotool`; on this machine the validated path was a Visual Studio Developer shell with CMake and Ninja.
+- Successful board artifacts land at `firmware\build\octolamp_firmware.uf2`, `.elf`, `.bin`, and `.hex`.
+
+### Work Completed
+
+- **2026-04-12T01:44:15Z:** Toolchain auto-detection implemented. Windows Arm GNU Toolchain path seeds `PICO_TOOLCHAIN_PATH` when unset, ensuring configure/build success without PATH preconditions. Firmware binary produced and ready for flash.
 
 ### Decisions Made
 
 - **2026-04-12:** Firmware gitignore hygiene stays explicit and narrow (merged from inbox)
+- **2026-04-12:** Auto-detect standard Windows Arm GNU toolchain installs for firmware builds (merged from inbox)

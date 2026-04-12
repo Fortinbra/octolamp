@@ -32,6 +32,11 @@
 **What:** Initial Pico SDK firmware split into `platform`, `led`, `connectivity`, and thin `app` composition root, with LED count centralized in generated config header.
 **Why:** Keeps the Plasma 2350W board setup obvious, leaves clean seam for future RM2 wireless work, avoids coupling LED transport to connectivity decisions too early.
 
+### 2026-04-12: Auto-detect standard Windows Arm GNU toolchain installs for firmware builds
+**By:** Bartholomew Roberts
+**What:** When `PICO_TOOLCHAIN_PATH` is unset, `firmware\cmake\pico_sdk_import.cmake` searches standard Windows Arm GNU Toolchain install roots and seeds the path before handing off to the Pico SDK.
+**Why:** Firmware README advertises straightforward `cmake -S firmware -B firmware\build -G Ninja` path. With toolchain installed but not on PATH, configure would fail even though compiler is present. This keeps firmware bring-up explicit inside `firmware\`, reduces shell-specific surprises for Windows builders, and leaves manual overrides available.
+
 ## Governance
 
 - All meaningful changes require team consensus
