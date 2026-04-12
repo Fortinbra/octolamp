@@ -113,6 +113,43 @@
 **Confidence:** High-medium. Code analysis is certain; hardware testing required to confirm which issue dominates the observed failure mode.
 **Next steps:** Verify DHCPS_BASE_IP definition. Add bounds checking to DNS response construction. Cap HTTP connection count. Reduce poll timeout. Measure RM2 AP startup latency. Hardware retest with Calico Jack fix applied.
 
+### 2026-04-13: Harden captive-portal HTTP accept path against association-time OOM panic
+**By:** Blackbeard
+**What:** Move HTTP connection state from heap-allocated pool into fixed static storage in `firmware\src\connectivity\connectivity.c`. Cap concurrent HTTP clients explicitly (`OCTOLAMP_CONNECTIVITY_HTTP_CONNECTION_LIMIT = 2`) and reject extra accepted sockets instead of attempting more allocations.
+**Why:** The strongest firmware-wide crash vector is `octolamp_connectivity_http_server_accept()` allocating ~5.9 KB per client in the lwIP callback path during captive-portal probes. Pico SDK default malloc panic turns this into a board-wide panic. A fixed static pool removes accept-time heap pressure and provides deterministic backpressure under probe bursts.
+**Status:** Implemented in firmware; hardware retest required to validate.
+
+### 2026-04-13: Keep captive-portal lwIP callbacks lightweight
+**By:** Blackbeard
+**What:** Reset only HTTP connection metadata (not full buffers) when reserving/releasing client slots. Replace callback-path `printf` diagnostics with lightweight counters reported from `octolamp_connectivity_poll()` in main loop instead.
+**Why:** Association-time failures correlate with heavy work (large state clears, `printf`, request parsing) happening inside IRQ-context callbacks. Keeping callbacks short reduces stack pressure and UART contention during captive-portal probes, which is the most likely coincidence window for observed AP dropouts.
+**Status:** Implemented in firmware; hardware retest required to validate.
+
+### 2026-04-13: Captive Portal Failure Investigation — Multiple Critical Defects Identified
+**By:** Calico Jack
+**What:** Full code-level investigation identified four independent critical/high-priority defects that independently or in combination cause the captive-portal failure. The April 12 `tcp_output()` fix is correct and present but insufficient. Remaining defects: (1) CRITICAL: Flash write unguarded against lwIP callbacks — main loop calls `flash_range_erase/program` without lwIP context guards; callbacks can fire during erase and corrupt state; (2) HIGH: AP startup blocks main loop — portal fallback synchronously initializes AP/DHCP/DNS/HTTP (~200+ ms), starving LED animation and causing phone timeout; (3) MEDIUM: DNS buffer overflow — 300-byte fixed buffer with no length check on query names; (4) MEDIUM: Callback→flash race — animation/WiFi queuing uses atomic interrupts, but flash processing has no lwIP guards. See full report at `.squad/investigations/captive-portal-failure-root-cause-analysis.md`.
+**Why:** Multiple plausible causes overlap in symptom space (stalled AP, frozen LEDs, portal unreachable). Fixing one defect in isolation may mask another. RM2 hardware behavior is unmeasured (AP init latency, flash erase blocking duration). Safe fix requires full instrumentation-based diagnosis before redesign.
+**Next Steps:** Add non-intrusive printf instrumentation around AP init, flash ops, and HTTP callbacks. Hardware reproduction with instrumentation to identify primary culprit. Apply targeted fix based on evidence. Verify `tcp_output()` is reached. Audit all `cyw43_arch_lwip_begin/end` call sites.
+**Confidence:** HIGH that defects exist; MEDIUM-LOW on which defect dominates failure symptom without instrumentation.
+
+### 2026-04-13: Repeated AP failure review gate (Mary Read)
+**By:** Mary Read
+**What:** Do not approve another captive-portal patch for the unchanged "AP visible → phone joins → portal never loads → AP disappears" symptom unless the patch includes hardware evidence that identifies which stage is now fixed or still failing.
+**Required Evidence Before Approval:**
+1. **Proof board is not resetting** — Stable boot/session marker before/after failed attempt, or reset-cause state stays unchanged. Serial `printf` output alone is insufficient.
+2. **Proof app loop is not wedging** — Main loop keeps making progress (LED animation advancing or heartbeat/tick monotonic) through join attempt. Second attempt must work without power-cycle.
+3. **Proof DHCP succeeds** — Client receives `192.168.4.x` lease with gateway/DNS `192.168.4.1`, or packet capture proving DHCP OFFER/ACK on wire. AP visibility or layer-2 association alone does not count.
+4. **Proof DNS succeeds** — DNS reply during captive-portal detection that redirects arbitrary host lookups to `192.168.4.1`. HTTP logs are not a substitute.
+5. **Proof HTTP is actual remaining stage** — Only after reset, loop-health, DHCP, and DNS evidence pass should reviewer move to HTTP rendering or page content.
+**Reviewer Rejection Rule:** If proposed fix does not directly explain unchanged symptom and does not provide stage-specific evidence, reject it. "Should be fine," "classic lwIP issue," or "portal page now flushes faster" is not enough after the same hardware behavior survived another flash.
+**Suspicion:** The tcp_output() fix is already present, so pure HTTP-transmission explanation is weaker. More plausible: incorrect DHCP/DNS IP serialization in `dhcpserver.c` and `dnsserver.c` (direct ip4_addr copies into packet payloads).
+
+### 2026-04-13: Copilot Model Directive
+**By:** Fortinbra
+**What:** Never use GPT-4 models. Switch models after prior rate limit encountered.
+**Why:** User request — captured for team memory.
+**Status:** Directive in effect for all future agent spawning.
+
 ## Governance
 
 - All meaningful changes require team consensus
