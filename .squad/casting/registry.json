@@ -1,0 +1,44 @@
+{
+  "agents": {
+    "blackbeard": {
+      "persistent_name": "Blackbeard",
+      "universe": "Famous Pirates",
+      "created_at": "2026-04-12T00:11:53.729Z",
+      "legacy_named": false,
+      "status": "active",
+      "role": "Lead"
+    },
+    "anne-bonny": {
+      "persistent_name": "Anne Bonny",
+      "universe": "Famous Pirates",
+      "created_at": "2026-04-12T00:11:53.729Z",
+      "legacy_named": false,
+      "status": "active",
+      "role": "Firmware Dev"
+    },
+    "bartholomew-roberts": {
+      "persistent_name": "Bartholomew Roberts",
+      "universe": "Famous Pirates",
+      "created_at": "2026-04-12T00:11:53.729Z",
+      "legacy_named": false,
+      "status": "active",
+      "role": "Platform Dev"
+    },
+    "calico-jack": {
+      "persistent_name": "Calico Jack",
+      "universe": "Famous Pirates",
+      "created_at": "2026-04-12T00:11:53.729Z",
+      "legacy_named": false,
+      "status": "active",
+      "role": "Connectivity Dev"
+    },
+    "mary-read": {
+      "persistent_name": "Mary Read",
+      "universe": "Famous Pirates",
+      "created_at": "2026-04-12T00:11:53.729Z",
+      "legacy_named": false,
+      "status": "active",
+      "role": "Tester"
+    }
+  }
+}

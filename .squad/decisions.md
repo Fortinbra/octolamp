@@ -1,0 +1,29 @@
+# Squad Decisions
+
+## Active Decisions
+
+### 2026-04-12: Firmware work is centered in `firmware\`
+**By:** Fortinbra (via Squad)
+**What:** New implementation work is centered on a Pico SDK firmware project inside `firmware\`, targeting the Pimoroni Plasma 2350W with the RP2350A and Raspberry Pi RM2 wireless module.
+**Why:** The project needs a consistent hardware and folder baseline so all future work lands in the same place and uses the same device assumptions.
+
+### 2026-04-12: Firmware should stay clear and easy to extend
+**By:** Fortinbra (via Squad)
+**What:** Firmware code should be organized, easy to follow, self-documenting, and simple to extend.
+**Why:** This is hardware-facing code that will grow over time, so clarity and extension safety are more valuable than clever abstractions.
+
+### 2026-04-12: WS2812 LED count is configurable with a default of 160
+**By:** Fortinbra (via Squad)
+**What:** The number of WS2812 RGB LEDs must remain configurable, with 160 as the default value.
+**Why:** Physical builds can vary, but the firmware and tests need a stable default expectation.
+
+### 2026-04-12: Firmware module seams keep hardware concerns distinct
+**By:** Blackbeard (after Fortinbra authorization)
+**What:** Initial Pico SDK firmware split into `platform`, `led`, `connectivity`, and thin `app` composition root, with LED count centralized in generated config header.
+**Why:** Keeps the Plasma 2350W board setup obvious, leaves clean seam for future RM2 wireless work, avoids coupling LED transport to connectivity decisions too early.
+
+## Governance
+
+- All meaningful changes require team consensus
+- Document architectural decisions here
+- Keep history focused on work, decisions focused on direction

@@ -1,0 +1,45 @@
+{
+  "universe_usage_history": [
+    {
+      "assignment_id": "2026-04-12-octolamp-firmware",
+      "universe": "Famous Pirates",
+      "created_at": "2026-04-12T00:11:53.729Z",
+      "agent_count": 5
+    }
+  ],
+  "assignment_cast_snapshots": {
+    "2026-04-12-octolamp-firmware": {
+      "project": "octolamp",
+      "owner": "Fortinbra",
+      "created_at": "2026-04-12T00:11:53.729Z",
+      "universe": "Famous Pirates",
+      "members": [
+        {
+          "agent_id": "blackbeard",
+          "persistent_name": "Blackbeard",
+          "role": "Lead"
+        },
+        {
+          "agent_id": "anne-bonny",
+          "persistent_name": "Anne Bonny",
+          "role": "Firmware Dev"
+        },
+        {
+          "agent_id": "bartholomew-roberts",
+          "persistent_name": "Bartholomew Roberts",
+          "role": "Platform Dev"
+        },
+        {
+          "agent_id": "calico-jack",
+          "persistent_name": "Calico Jack",
+          "role": "Connectivity Dev"
+        },
+        {
+          "agent_id": "mary-read",
+          "persistent_name": "Mary Read",
+          "role": "Tester"
+        }
+      ]
+    }
+  }
+}
