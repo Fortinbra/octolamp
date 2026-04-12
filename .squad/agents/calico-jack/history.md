@@ -15,6 +15,11 @@
 - Supported portal choices should come from the shared animation-mode registry in `firmware\src\animation\animation_mode.c`, not from duplicated portal-only strings.
 - This pass keeps portal selection runtime-only: reboot or reset returns the lamp to `OCTOLAMP_DEFAULT_ANIMATION_MODE` until a valid portal selection is applied again.
 - `firmware\boards\octolamp_plasma2350w.h` now carries the explicit Plasma 2350W / RP2350A board assumptions needed to enable Pico SDK CYW43 support for the portal build.
+- Captive-portal presentation now lives entirely in `firmware\src\connectivity\connectivity.c` as lightweight inline HTML/CSS with no JavaScript dependency and a larger response buffer sized for the richer markup.
+- The shared animation registry in `firmware\include\octolamp\animation_mode.h` / `firmware\src\animation\animation_mode.c` now carries user-facing mode descriptions, so the portal can render mobile-friendly mode cards without hard-coding stale HTML lists.
+- `firmware\README.md` now documents the registry-backed portal cards instead of spelling out a static mode list.
+- Wi-Fi form parsing in `firmware\src\connectivity\connectivity.c` must distinguish an omitted `password` field from `password=`; an explicit empty password is the open-network path and must not silently reuse a saved WPA2 key.
+- The captive-portal password copy and `firmware\README.md` both need to say that leaving the password empty clears any previously saved password for that SSID, because the portal is the user-facing truth for reconfiguring remembered networks.
 
 ## Cross-Team Context (2026-04-12)
 

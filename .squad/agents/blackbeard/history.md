@@ -13,7 +13,7 @@
 - WS2812 LED count must stay configurable with a default of 160.
 - Code should stay organized, easy to follow, self-documenting, and simple to extend.
 - The firmware workspace now builds from `firmware\CMakeLists.txt` with SDK defaults resolved in `firmware\cmake\pico_sdk_import.cmake`.
-- The initial module seams are `src\platform\`, `src\led\`, `src\connectivity\`, and a thin `src\app.c` composition root.
+- The initial module seams are `src\platform\`, `src\led\`, `src\connectivity\`, `src\storage\`, and a thin `src\app.c` composition root.
 - LED count is centralized through `firmware\config\octolamp_config.h.in` and generated into `octolamp\config.h`.
 - `firmware\README.md` documents the structure and build flow for the Plasma 2350W target.
 - The default chase now lives entirely in `firmware\src\led\led_strip.c` as a four-head, full-strip rainbow chase that advances several LEDs per frame so motion still reads at the default 75 ms timing.
@@ -24,6 +24,11 @@
 - `firmware\src\connectivity\connectivity.c` now owns captive-portal animation selection state and defaults cleanly back to `OCTOLAMP_DEFAULT_ANIMATION_MODE` until setup writes a choice.
 - `firmware\CMakeLists.txt`, `firmware\config\octolamp_config.h.in`, and `firmware\README.md` now centralize the default startup animation as an obvious firmware configuration surface.
 - Firmware validation succeeded with configure + build through the Visual Studio-bundled CMake against `firmware\build`.
+- `firmware\src\storage\storage.c` provides explicit flash persistence using a single 4KB sector at the end of the 4MB flash.
+- Storage module persists Wi-Fi credentials (SSID/password) and animation mode across restarts and power cycles.
+- Connectivity state machine supports `STATION_CONNECTING`, `STATION_CONNECTED`, and `CAPTIVE_PORTAL` states with explicit fallback.
+- Startup behavior: storage init → default animation render → try saved Wi-Fi → fallback to portal if connection fails.
+- The `octolamp_connectivity_poll()` function must be called in the main loop to monitor station connection health.
 
 ## Cross-Team Context (2026-04-12)
 

@@ -67,10 +67,21 @@
 **What:** Future firmware work for rainbow fade mode and enhanced captive-portal animation selection requires explicit documentation of: (1) animation ownership and startup fallback behavior (default before user input, behavior after invalid/missing/unapplied input), (2) rainbow-fade rendering as uniform solid color across full strip at every frame, and (3) whether mode choice is transient or persisted. Tests and reviewer evidence must cover the exact promise.
 **Why:** The main reviewer trap is hidden state. A portal can appear to select a mode while boot-time defaults, Wi-Fi failure paths, or reboot behavior still leave the lamp in undocumented animation. This gate ensures the code and tests remove ambiguity.
 
+### 2026-04-12: Distinguish empty Wi-Fi passwords from missing password fields
+**By:** Calico Jack
+**What:** In `firmware\src\connectivity\connectivity.c`, captive-portal Wi-Fi parsing now treats `password=` as an explicit request to save an empty password for an open network. Only a genuinely missing password field preserves an existing saved password for the same SSID.
+**Why:** Reconfiguring a remembered network from WPA2 to open Wi-Fi must be explicit and testable. Treating empty and missing as the same thing silently reuses stale credentials and violates the portal's user-facing contract.
+
 ### 2026-04-12: Firmware flash completed
 **By:** Bartholomew Roberts (approved by Mary Read)
 **What:** Reviewed firmware artifact `C:\ws\octolamp\firmware\build\octolamp_firmware.uf2` (33,792 bytes) successfully copied to RP2040 board in BOOTSEL mode on drive D:\. Source file integrity maintained, copy operation completed without errors, drive D: disconnect indicates successful bootloader programming and device reset.
 **Why:** The board is now running the reviewed firmware revision.
+
+### 2026-04-12: Wi-Fi persistence feature approved
+**By:** Mary Read
+**What:** The prior blocker is fixed. `firmware\src\connectivity\connectivity.c` now treats `password=` as a present-but-empty field, so an unchanged SSID can be intentionally re-saved as an open network instead of silently reusing the old WPA2 password. The revision preserves the already-approved behavior: station success still requires DHCP, failure still falls back to the captive portal, and the portal/status pages still surface human-readable outcomes.
+**Evidence:** `octolamp_connectivity_query_value()` returns `found=true` for zero-length values, `/wifi` clears the password when that empty field is present, existing-password reuse only happens when the field is actually omitted, `cmake --build firmware\build` succeeds, and `firmware\build\octolamp_firmware.uf2` flashed cleanly to BOOTSEL drive `D:\`.
+**Why:** Reconfiguring remembered networks must be explicit and testable; all behavior is documented and proven.
 
 ### 2026-04-12: Startup animation renders before captive-portal initialization
 **By:** Anne Bonny (after Mary Read rejection; approved by Mary Read)

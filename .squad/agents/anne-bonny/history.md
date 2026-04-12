@@ -20,6 +20,13 @@
 - The firmware build now validates successfully with `cmake --build firmware\build` once CMake is available in the shell.
 - If startup docs promise the compiled default animation is already live during Wi-Fi bring-up, `firmware\src\app.c` should initialize the strip and push an initial frame before `octolamp_connectivity_init()`.
 - `firmware\src\connectivity\connectivity.c` and `firmware\README.md` both describe boot-time animation ownership, so they need to stay aligned with the actual init order in `firmware\src\app.c`.
+- New animation examples should be added through the shared registry in `firmware\src\animation\animation_mode.c` so the captive portal surface updates automatically from the same source of truth.
+- Richer LED modes here work best as stateless renderers in `firmware\src\led\led_strip.c`, using shared palette, pulse, and deterministic sparkle helpers derived from `(phase, index)`.
+- Key paths for adding shared animation examples are `firmware\include\octolamp\animation_mode.h`, `firmware\src\animation\animation_mode.c`, `firmware\include\octolamp\led_strip.h`, `firmware\src\led\led_strip.c`, `firmware\CMakeLists.txt`, and `firmware\README.md`.
+- Fortinbra explicitly gave dealer's choice on new animations, so the right move is to add several showcase modes without disturbing the existing chase, fade, startup, or registry seams.
+- Station-mode Wi-Fi success here must be keyed off `cyw43_tcpip_link_status(..., CYW43_ITF_STA) == CYW43_LINK_UP` plus a non-zero STA netif IP, not the earlier join-only status.
+- The captive-portal acceptance seam now needs explicit human-visible Wi-Fi outcomes in the HTTP UI: saved, connecting, connected at the real DHCP IP, and failed with the fallback reason.
+- Keeping the HTTP status surface alive across AP-to-STA handoff makes Wi-Fi setup readable without relying on disabled serial logs; the main implementation lives in `firmware\src\connectivity\connectivity.c`, with the promise documented in `firmware\include\octolamp\connectivity.h` and `firmware\README.md`.
 
 ## Team Decisions & History
 
@@ -40,4 +47,10 @@
 - **Changes:** `firmware\src\app.c` now initializes strip and renders phase 0 before `octolamp_connectivity_init()`; updated startup docs in `firmware\src\connectivity\connectivity.c` and `firmware\README.md` to match actual code flow
 - **Decision:** Mary Read APPROVED the full animation-portal feature set after this blocker was fixed
 - **Status:** Feature ready for merge; portal mode selection, rainbow-fade rendering, and runtime-only persistence all approved; all startup behavior documented and code-backed
+
+### 2026-04-12: Added shared aurora, sunset pulse, and twinkle examples
+- **Work:** Expanded the shared animation-mode surface with three extra showcase modes
+- **Changes:** Added aurora, sunset pulse, and twinkle to `firmware\include\octolamp\animation_mode.h`, `firmware\src\animation\animation_mode.c`, `firmware\include\octolamp\led_strip.h`, `firmware\src\led\led_strip.c`, `firmware\CMakeLists.txt`, and `firmware\README.md`; updated the LED animation surface skill with the stateless helper pattern
+- **Decision:** New examples stay registry-driven and render statelessly in the LED module so the portal, app loop, and startup fallback seams remain unchanged
+- **Status:** Firmware rebuild succeeded in `firmware\build`
 
