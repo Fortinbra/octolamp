@@ -1,9 +1,9 @@
 ---
-updated_at: 2026-04-12T00:21:00.696Z
-focus_area: Firmware project structure
+updated_at: 2026-04-12T01:20:15.312Z
+focus_area: Default rainbow chase animation
 active_issues: []
 ---
 
 # What We're Focused On
 
-Blackbeard has set up the Pico SDK firmware project structure in `firmware\` around the Plasma 2350W / RP2350A target, with centralized LED configuration and clean seams for platform, LED, connectivity, and app code.
+Anne Bonny has changed the default firmware behavior to a rainbow chase across the full LED chain, with animation logic centered in the LED module and the app loop driving phase/timing.

@@ -2,6 +2,11 @@
 
 ## Active Decisions
 
+### 2026-04-12: Default LED animation stays in the LED module
+**By:** Anne Bonny
+**What:** The default firmware animation now renders a full-chain rainbow chase through `octolamp_led_strip_render_rainbow_chase`, while `src\app.c` only advances the phase and timing.
+**Why:** This keeps the path from configuration to pixels easy to follow and leaves a clear seam for adding more animations without growing `app.c` into another hardware bucket.
+
 ### 2026-04-12: Firmware work is centered in `firmware\`
 **By:** Fortinbra (via Squad)
 **What:** New implementation work is centered on a Pico SDK firmware project inside `firmware\`, targeting the Pimoroni Plasma 2350W with the RP2350A and Raspberry Pi RM2 wireless module.
