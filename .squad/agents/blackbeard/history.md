@@ -16,3 +16,6 @@
 - The initial module seams are `src\platform\`, `src\led\`, `src\connectivity\`, and a thin `src\app.c` composition root.
 - LED count is centralized through `firmware\config\octolamp_config.h.in` and generated into `octolamp\config.h`.
 - `firmware\README.md` documents the structure and build flow for the Plasma 2350W target.
+- The default chase now lives entirely in `firmware\src\led\led_strip.c` as a four-head, full-strip rainbow chase that advances several LEDs per frame so motion still reads at the default 75 ms timing.
+- Normal runtime keeps the onboard status LED off; `firmware\src\app.c` reserves it for the explicit fault blink path.
+- The key behavior surfaces for this work are `firmware\src\app.c`, `firmware\src\led\led_strip.c`, `firmware\src\platform\board.c`, and `firmware\README.md`.

@@ -37,6 +37,16 @@
 **What:** When `PICO_TOOLCHAIN_PATH` is unset, `firmware\cmake\pico_sdk_import.cmake` searches standard Windows Arm GNU Toolchain install roots and seeds the path before handing off to the Pico SDK.
 **Why:** Firmware README advertises straightforward `cmake -S firmware -B firmware\build -G Ninja` path. With toolchain installed but not on PATH, configure would fail even though compiler is present. This keeps firmware bring-up explicit inside `firmware\`, reduces shell-specific surprises for Windows builders, and leaves manual overrides available.
 
+### 2026-04-12: Keep status LED dark and make chase defaults visibly chase
+**By:** Anne Bonny
+**What:** The default strip effect should use explicit lit segments with dark gaps so the shipped rainbow animation reads as a chase on hardware, and the onboard status LED should stay off during normal runtime while remaining available for explicit fault signaling.
+**Why:** A phase-shifted full-strip rainbow can animate numerically without looking like a chase to a person standing in front of the lamp. Keeping the onboard LED dark during normal runtime also makes the strip the only intentional user-facing light path unless the firmware is signaling a failure.
+
+### 2026-04-12: Keep default chase full-strip with multi-head motion
+**By:** Blackbeard
+**What:** Keep the default runtime animation in `firmware\src\led\led_strip.c` as a full-strip multi-head chase that advances multiple LEDs per frame at the existing `OCTOLAMP_FRAME_DELAY_MS`. Keep the onboard status LED off during normal runtime and reserve it for explicit fault signaling from `firmware\src\app.c`.
+**Why:** The hardware feedback indicates the prior effect was too slow. A full-strip multi-head chase keeps the seam clean between app timing and LED rendering, while making motion obvious across the full 160-LED chain without hiding speed decisions in the app loop or repurposing the onboard LED as a normal activity indicator.
+
 ## Governance
 
 - All meaningful changes require team consensus
