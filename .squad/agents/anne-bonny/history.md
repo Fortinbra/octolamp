@@ -18,6 +18,8 @@
 - A visible default chase here needs an explicit brightness mask with dark gaps; sliding a full-strip rainbow alone is not enough to read as a chase.
 - The onboard status LED should stay off during normal runtime and remain reserved for explicit fault signaling.
 - The firmware build now validates successfully with `cmake --build firmware\build` once CMake is available in the shell.
+- If startup docs promise the compiled default animation is already live during Wi-Fi bring-up, `firmware\src\app.c` should initialize the strip and push an initial frame before `octolamp_connectivity_init()`.
+- `firmware\src\connectivity\connectivity.c` and `firmware\README.md` both describe boot-time animation ownership, so they need to stay aligned with the actual init order in `firmware\src\app.c`.
 
 ## Team Decisions & History
 
@@ -32,3 +34,10 @@
 - **Changes:** `firmware\src\led\led_strip.c` now applies a chase intensity mask before show; `firmware\src\app.c` keeps the status LED off outside the error path; `firmware\README.md` wording updated
 - **Decision:** Keep the status LED dark during normal runtime and use it only for explicit fault signaling; visible chase defaults need dark space, not just hue motion
 - **Status:** Firmware rebuild succeeded with the existing `firmware\build` directory
+
+### 2026-04-12: Startup Animation Sequencing Fix + Portal Approval
+- **Work:** Revised boot init order to render compiled default animation before Wi-Fi connectivity startup
+- **Changes:** `firmware\src\app.c` now initializes strip and renders phase 0 before `octolamp_connectivity_init()`; updated startup docs in `firmware\src\connectivity\connectivity.c` and `firmware\README.md` to match actual code flow
+- **Decision:** Mary Read APPROVED the full animation-portal feature set after this blocker was fixed
+- **Status:** Feature ready for merge; portal mode selection, rainbow-fade rendering, and runtime-only persistence all approved; all startup behavior documented and code-backed
+

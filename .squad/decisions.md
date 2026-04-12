@@ -72,6 +72,21 @@
 **What:** Reviewed firmware artifact `C:\ws\octolamp\firmware\build\octolamp_firmware.uf2` (33,792 bytes) successfully copied to RP2040 board in BOOTSEL mode on drive D:\. Source file integrity maintained, copy operation completed without errors, drive D: disconnect indicates successful bootloader programming and device reset.
 **Why:** The board is now running the reviewed firmware revision.
 
+### 2026-04-12: Startup animation renders before captive-portal initialization
+**By:** Anne Bonny (after Mary Read rejection; approved by Mary Read)
+**What:** `firmware\src\app.c` initializes the LED strip and renders phase 0 of `OCTOLAMP_DEFAULT_ANIMATION_MODE` before calling `octolamp_connectivity_init()`. This ensures the compiled default animation is genuinely visible during Wi-Fi startup and captive portal initialization. `firmware\src\connectivity\connectivity.c` and `firmware\README.md` both document this startup sequence explicitly.
+**Why:** The product promise (default animation rendering during Wi-Fi bring-up) must be kept true in code, not weakened in documentation. Users hit this boot path first, and discrepancies between docs and code behavior cause expensive debugging. Fixing the init order keeps that promise without pushing animation concerns into the connectivity module.
+
+### 2026-04-12: Rainbow-fade solid-color mode approved
+**By:** Mary Read (approved after startup fix)
+**What:** Full-strip uniform solid-color animation mode is implemented in `firmware\src\led\led_strip.c`. Each frame renders the entire 160-LED strip (or configured count) as a single hue. Transitions respect wraparound behavior and brightness scaling.
+**Why:** The animation mode enum seam from Blackbeard and portal-driven selection from Calico Jack now have a second confirmed animation type. Rainbow fade (uniform solid color per frame) meets the "full-strip, same hue per frame" specification verified during review.
+
+### 2026-04-12: Portal-backed runtime animation mode selection approved
+**By:** Mary Read (approved after startup fix)
+**What:** RM2 captive portal exposes animation mode selection form generated from the shared animation registry. Selection updates `firmware\src\connectivity\connectivity.c` runtime state. Invalid or missing `mode=` request parameters receive HTTP 400. Invalid selections are non-destructive and do not alter the current animation. Mode choice is transient (not persisted across reboot).
+**Why:** The explicit animation mode seam created by Blackbeard and the portal interface from Calico Jack are now proven to work with the documented startup fallback: firmware boots to compiled default, Wi-Fi comes up with portal active, user can select mode, invalid selections fall back safely to the active default. No hidden state; all paths documented.
+
 ## Governance
 
 - All meaningful changes require team consensus

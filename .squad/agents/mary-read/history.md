@@ -20,18 +20,26 @@
 - Upcoming review for a rainbow-fade solid-color mode must prove the whole strip stays a single hue per frame, transitions stay smooth through wraparound, and the mode still respects brightness scaling and configured LED count.
 - Upcoming review for captive-portal animation selection must prove who owns the selected mode, what happens before Wi-Fi comes up, how invalid or missing selections fall back, and whether the chosen mode persists across reboot/reset.
 - Any implementation that adds portal-driven mode selection will need review across `firmware\src\app.c`, `firmware\src\led\led_strip.c`, `firmware\include\octolamp\led_strip.h`, `firmware\src\connectivity\connectivity.c`, `firmware\include\octolamp\connectivity.h`, and `firmware\config\octolamp_config.h.in`.
+- Current portal review found the rainbow fade renderer is correctly full-strip and uniform per frame, but startup sequencing still matters: `firmware\src\app.c` calls `octolamp_connectivity_init()` before `octolamp_led_strip_init()`, so reviewers must not accept docs that claim the default animation is already rendering during Wi-Fi bring-up unless code proves it.
+- Firmware build validation succeeded from a plain shell only after calling Visual Studio `vcvars64.bat`, then running the bundled CMake and Ninja tools to produce `firmware\build\octolamp_firmware.uf2`.
+- Approved portal revision now fixes that sequencing gap by calling `octolamp_start_default_animation()` in `firmware\src\app.c` before `octolamp_connectivity_init()`, rendering phase 0 of the compiled default and then resuming from phase 1 after Wi-Fi setup.
+- Accepted rainbow fade + portal selection surface spans `firmware\src\app.c`, `firmware\src\led\led_strip.c`, `firmware\src\connectivity\connectivity.c`, `firmware\include\octolamp\animation_mode.h`, `firmware\src\animation\animation_mode.c`, and `firmware\README.md`; the portal mode list is generated from the shared animation registry and remains runtime-only.
 
-## Cross-Team Context (2026-04-12)
+**Cross-Team Context (2026-04-12, updated after startup fix + approval)**
 
-**Cycle:** Animation Portal Feature  
+**Cycle:** Animation Portal Feature (Complete)  
 **Parallel work by other agents:**
-- **Blackbeard** designed and implemented the animation mode enum seam (`octolamp_animation_mode_t`), consolidating LED rendering inside the LED module and establishing a narrow connectivity state interface for portal-driven selection.
-- **Calico Jack** built the RM2 captive portal AP with animation mode selection form, wired to the interface Blackbeard created, with runtime-only selection and explicit startup fallback behavior.
-- **Bartholomew Roberts** successfully flashed the reviewed firmware build to the RP2040 board in BOOTSEL mode.
+- **Anne Bonny** fixed the startup-sequence blocker: LED initialization now precedes connectivity init; compiled default renders before Wi-Fi startup
+- **Blackbeard** designed and implemented the animation mode enum seam (`octolamp_animation_mode_t`), consolidating LED rendering inside the LED module and establishing a narrow connectivity state interface for portal-driven selection
+- **Calico Jack** built the RM2 captive portal AP with animation mode selection form, wired to the interface Blackbeard created, with runtime-only selection and explicit startup fallback behavior
+- **Bartholomew Roberts** successfully flashed the reviewed firmware build to the RP2040 board in BOOTSEL mode
 
-**Team decisions merged into decisions.md:**
-- **Explicit animation mode seam:** The shared enum is now the only cross-module representation for LED modes.
-- **Captive portal runtime-only:** Portal selections are transient; startup behavior is explicit with fallback to compiled default.
-- **Default runtime approved:** This review (APPROVE) clears the way for rainbow fade and enhanced portal work.
-- **Rainbow fade + portal review gate:** Future work must prove animation ownership, startup fallback behavior, and persistence promise explicitly through code and tests.
+**Team decisions merged into decisions.md (final set):**
+- **Startup animation before connectivity:** Compiled default now genuinely renders during Wi-Fi bring-up as documented
+- **Explicit animation mode seam:** Shared enum is sole cross-module representation; connectivity and LED properly sealed
+- **Rainbow fade solid color:** Uniform full-strip per frame, confirmed and approved
+- **Captive portal selection (runtime-only):** Portal-backed mode choice is transient; startup fallback is explicit with compiled default
+- **Feature approved:** Full animation portal feature ready for merge
+
+**Status:** COMPLETE—all three features (rainbow fade, portal selection, explicit startup behavior) approved and merged into decisions.md
 
