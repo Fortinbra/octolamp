@@ -32,6 +32,7 @@
 - Flash handoff uses `C:\ws\octolamp\firmware\build\octolamp_firmware.uf2` as the reviewed artifact path.
 - On this hardware, the BOOTSEL mass-storage mount may present on `D:\` with a volume label like `RP2350`; `INFO_UF2.TXT` and `INDEX.HTM` are the reliable BOOTSEL markers.
 - After a successful UF2 copy, the BOOTSEL drive can disappear immediately as the board resets into firmware; treat that disappearance as expected success when the copy itself completed.
+- The latest captive-portal fix handoff succeeded by copying `firmware\build\octolamp_firmware.uf2` to BOOTSEL drive `D:\`; immediate drive disappearance matched the expected post-flash reset behavior.
 
 ## Cross-Team Context (2026-04-12)
 

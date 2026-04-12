@@ -36,6 +36,9 @@ Use this when firmware adds a user-facing configuration flow that selects runtim
 - If the symptom appears at client association time (AP visible, client joins, portal never loads), review DHCP and DNS before reviewing HTML polish or form handlers.
 - On lwIP-based captive portals, do not trust raw `ip_addr_t.addr` or `ip4_addr_get_u32(...)` memory copies as proof of correct on-the-wire address bytes; acceptance needs an actual client lease in the expected AP subnet and DNS redirection to the AP address.
 - Make "association does not kill runtime" a first-class acceptance check: LED animation should continue, the AP should stay visible, and a second join attempt should still reach the portal without a board reset.
+- For multi-kilobyte portal pages on lwIP, track queued bytes separately from acknowledged bytes and stream the response within `tcp_sndbuf` / MSS limits; a single large `tcp_write()` is not a safe assumption on Pico W / RM2 firmware.
+- After queueing the first portal response bytes, call `tcp_output()` so captive-portal probes are not left waiting on buffered data that never gets pushed promptly.
+- When assembling DNS replies in a fixed packet buffer, validate there is still room for the full answer record after the variable-length question before appending it.
 
 ## Examples
 - `firmware\src\app.c`: today the app loop directly renders one animation, so any selectable mode feature must make that ownership change explicit.
@@ -46,8 +49,10 @@ Use this when firmware adds a user-facing configuration flow that selects runtim
 - `firmware\src\led\led_strip.c` and `firmware\include\octolamp\led_strip.h`: each user-visible mode should have a clear rendering seam and acceptance checks tied to visible output.
 - `firmware\include\octolamp\animation_mode.h` and `firmware\src\animation\animation_mode.c`: if the portal shows per-mode descriptive copy, that copy should live beside the shared mode registry instead of in `connectivity.c`.
 - `firmware\src\connectivity\connectivity.c`: portal HTML is built with `octolamp_connectivity_appendf()` into fixed `OCTOLAMP_CONNECTIVITY_RESPONSE_BODY_LENGTH` storage, so any aesthetics pass needs an explicit size and failure-path review.
+- `firmware\src\connectivity\connectivity.c`: `octolamp_connectivity_write_response()` should stream large HTML pages in multiple writes, update queued-versus-sent offsets explicitly, and call `tcp_output()` after queueing data so phone captive-portal checks see bytes immediately.
 - `firmware\src\connectivity\connectivity.c` plus `firmware\src\app.c` plus `firmware\README.md`: if connection results only appear through `printf`, but stdio is disabled in normal builds, reviewers should reject any claim that users receive explicit connection outcome text.
 - `firmware\src\connectivity\dhcpserver.c` and `firmware\src\connectivity\dnsserver.c`: if the AP advertises but captive-portal onboarding dies immediately after association, inspect how DHCP and DNS responses serialize IP bytes before blaming the HTTP page.
+- `firmware\src\connectivity\dnsserver.c`: the 300-byte stack buffer needs a final bounds check before writing the 16-byte A-record tail, because captive-portal probes can bring long DNS questions before the user ever loads `/`.
 
 ## Anti-Patterns
 - Treating the portal UI as proof that selection works end to end.
@@ -61,8 +66,10 @@ Use this when firmware adds a user-facing configuration flow that selects runtim
 - Mixing mode persistence, Wi-Fi join state, and rendering logic so future debugging requires tracing three modules at once.
 - Accepting a prettier page that hides whether the current mode came from firmware default or a portal selection.
 - Assuming HTML/CSS polish is low-risk when the portal response is composed into fixed-size buffers.
+- Assuming a queued lwIP HTTP response will flush on its own fast enough for captive-portal probes, or that one `tcp_write()` can safely hold the whole page.
 - Approving "connected" copy that never proves station-mode DHCP success or hides the return path back to captive portal after failure.
 - Counting disabled-by-default serial logs as acceptable user-facing provisioning feedback.
 - Treating `password=` as equivalent to "no password field provided"; that silently preserves stale credentials and breaks open-network reconfiguration on an unchanged SSID.
 - Treating AP advertisement as proof that captive-portal onboarding works; association-time DHCP/DNS failure can still make the portal unreachable.
 - Copying lwIP address storage straight into DHCP or DNS payload bytes and assuming the client will see the intended address on the wire.
+- Appending a DNS answer into a fixed stack buffer without first proving the parsed question left enough space for the reply record.

@@ -20,6 +20,8 @@
 - `firmware\README.md` now documents the registry-backed portal cards instead of spelling out a static mode list.
 - Wi-Fi form parsing in `firmware\src\connectivity\connectivity.c` must distinguish an omitted `password` field from `password=`; an explicit empty password is the open-network path and must not silently reuse a saved WPA2 key.
 - The captive-portal password copy and `firmware\README.md` both need to say that leaving the password empty clears any previously saved password for that SSID, because the portal is the user-facing truth for reconfiguring remembered networks.
+- Captive-portal HTTP responses in `firmware\src\connectivity\connectivity.c` need chunked `tcp_write()` pumping plus `tcp_output()`; one-shot multi-kilobyte writes can strand the portal page in lwIP buffers and make phone captive-portal probes time out.
+- `firmware\src\connectivity\dnsserver.c` uses a fixed 300-byte packet buffer, so any inline answer assembly must prove the reply still fits before writing the 16-byte A-record tail.
 - **2026-04-12 (Calico Jack)**: Captive portal hardware failure root cause identified: `octolamp_connectivity_write_response()` (connectivity.c:1158-1173) queues HTTP response data via `tcp_write()` but does not flush it to the wire via `tcp_output()`. When a phone associates with the portal AP, the captive-portal checker times out waiting for the response, causing the phone to drop the association before the queued data is transmitted. The fix is a single `tcp_output(pcb)` call after successful writes in that function to force immediate transmission and keep the association alive long enough for the portal to load.
 
 ## Cross-Team Context (2026-04-12)

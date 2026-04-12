@@ -17,6 +17,8 @@ The squad is cast from Famous Pirates and is centered on firmware work inside `f
 
 ## Recent Updates
 
+📌 **2026-04-12T04:27:54Z:** Logged Blackbeard captive-portal TCP flush fix flash. UF2 with `tcp_output()` call successfully flashed to RP2350A BOOTSEL drive D:\. Device reset to running firmware. No decision inbox to merge. Decisions.md remains at ~12KB (under archive threshold).
+
 📌 **2026-04-12T04:10:56Z:** Logged Blackbeard flash handoff. UF2 successfully flashed to RP2350A board in BOOTSEL mode. No decision inbox to merge. Decisions.md remains at ~12KB (under archive threshold).
 
 📌 **2026-04-12T01:36:18Z:** Merged Bartholomew Roberts firmware gitignore decision into decisions.md. Updated Bartholomew Roberts history with platform context and decisions log. Committed orchestration state.
