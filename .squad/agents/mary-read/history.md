@@ -41,6 +41,9 @@
 - Approved Wi-Fi persistence revision now fixes that trap in `firmware\src\connectivity\connectivity.c`: `octolamp_connectivity_query_value()` accepts `password=` as a found empty value, while the `/wifi` handler only preserves an existing password when the field is truly omitted for the same SSID.
 - Current accepted Wi-Fi persistence surface preserves the earlier gate: `firmware\src\connectivity\connectivity.c`, `firmware\src\storage\storage.c`, `firmware\include\octolamp\connectivity.h`, `firmware\include\octolamp\storage.h`, `firmware\src\app.c`, and `firmware\README.md` still require DHCP-backed success, explicit human-facing outcomes, and captive-portal fallback.
 - Review evidence for this pass included a successful `cmake --build firmware\build` run in the Visual Studio toolchain environment and flashing `firmware\build\octolamp_firmware.uf2` to BOOTSEL drive `D:\`, after which the drive disappeared as expected.
+- Persisted animation selection now appears wired through flash storage: `firmware\src\storage\storage.c` stores the mode behind `OCTOLAMP_STORAGE_FLAG_HAS_ANIMATION_MODE`, while `firmware\src\connectivity\connectivity.c` loads it during startup and saves new selections from `/apply`.
+- Current startup sequencing still matters for persistence review: `firmware\src\app.c` renders phase 0 of `OCTOLAMP_DEFAULT_ANIMATION_MODE` before `octolamp_connectivity_init()` loads any persisted mode, so approval must explicitly decide whether that one-frame default flash is acceptable or whether persisted mode must own the first visible frame after reboot.
+- Reviewer trap for persisted animation work: `firmware\src\connectivity\connectivity.c` still labels any active non-default mode source as `portal selection`, even when it was reloaded from flash on boot, so docs and UI copy can overstate what happened unless they distinguish persisted state from a fresh portal action.
 
 **Cross-Team Context (2026-04-12, updated after startup fix + approval)**
 
@@ -60,3 +63,5 @@
 
 **Status:** COMPLETE—all three features (rainbow fade, portal selection, explicit startup behavior) approved and merged into decisions.md
 
+
+- Persisted animation selection is now approved across `firmware\src\app.c`, `firmware\src\connectivity\connectivity.c`, `firmware\src\storage\storage.c`, `firmware\include\octolamp\storage.h`, and `firmware\README.md`: applying a mode writes flash immediately, reboot shows the compiled default for the first frame by design, startup then restores the saved mode, and missing/corrupt/invalid stored values fall back through the existing storage validation path.

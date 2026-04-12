@@ -27,6 +27,8 @@
 - Station-mode Wi-Fi success here must be keyed off `cyw43_tcpip_link_status(..., CYW43_ITF_STA) == CYW43_LINK_UP` plus a non-zero STA netif IP, not the earlier join-only status.
 - The captive-portal acceptance seam now needs explicit human-visible Wi-Fi outcomes in the HTTP UI: saved, connecting, connected at the real DHCP IP, and failed with the fallback reason.
 - Keeping the HTTP status surface alive across AP-to-STA handoff makes Wi-Fi setup readable without relying on disabled serial logs; the main implementation lives in `firmware\src\connectivity\connectivity.c`, with the promise documented in `firmware\include\octolamp\connectivity.h` and `firmware\README.md`.
+- Persisted animation mode already rides the flash-backed storage layer: `firmware\src\connectivity\connectivity.c` loads the saved enum during `octolamp_connectivity_init()` and writes new selections immediately through `octolamp_storage_save_animation_mode()`.
+- Reboot behavior must stay explicit: `firmware\src\app.c` shows the compiled startup default first, then runtime can switch to the saved animation once connectivity startup restores it; keep `firmware\src\connectivity\connectivity.c`, `firmware\include\octolamp\connectivity.h`, and `firmware\README.md` aligned on that handoff.
 
 ## Team Decisions & History
 

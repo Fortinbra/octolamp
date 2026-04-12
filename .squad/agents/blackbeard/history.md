@@ -29,6 +29,9 @@
 - Connectivity state machine supports `STATION_CONNECTING`, `STATION_CONNECTED`, and `CAPTIVE_PORTAL` states with explicit fallback.
 - Startup behavior: storage init → default animation render → try saved Wi-Fi → fallback to portal if connection fails.
 - The `octolamp_connectivity_poll()` function must be called in the main loop to monitor station connection health.
+- Flash handoff uses `C:\ws\octolamp\firmware\build\octolamp_firmware.uf2` as the reviewed artifact path.
+- On this hardware, the BOOTSEL mass-storage mount may present on `D:\` with a volume label like `RP2350`; `INFO_UF2.TXT` and `INDEX.HTM` are the reliable BOOTSEL markers.
+- After a successful UF2 copy, the BOOTSEL drive can disappear immediately as the board resets into firmware; treat that disappearance as expected success when the copy itself completed.
 
 ## Cross-Team Context (2026-04-12)
 
