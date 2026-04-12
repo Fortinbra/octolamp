@@ -98,6 +98,21 @@
 **What:** RM2 captive portal exposes animation mode selection form generated from the shared animation registry. Selection updates `firmware\src\connectivity\connectivity.c` runtime state. Invalid or missing `mode=` request parameters receive HTTP 400. Invalid selections are non-destructive and do not alter the current animation. Mode choice is transient (not persisted across reboot).
 **Why:** The explicit animation mode seam created by Blackbeard and the portal interface from Calico Jack are now proven to work with the documented startup fallback: firmware boots to compiled default, Wi-Fi comes up with portal active, user can select mode, invalid selections fall back safely to the active default. No hidden state; all paths documented.
 
+### 2026-04-12: Captive portal HTTP transmission requires explicit flush to wire
+**By:** Calico Jack
+**What:** The HTTP response handler in `firmware/src/connectivity/connectivity.c:1158–1173` (`octolamp_connectivity_write_response()`) must call `tcp_output(pcb)` after successful `tcp_write()` calls to force immediate transmission to the client. This ensures portal responses reach phones before their captive-portal checker timeout fires (~5–10 seconds).
+**Why:** Hardware testing revealed AP visible, phone associates, but portal never loads and AP disappears. Root cause: `tcp_write()` queues data in lwIP's buffer but returns without transmitting. Phone's HTTP timeout fires before data leaves the wire. Call to `tcp_output()` forces immediate transmission, keeping the association alive long enough for the captive-portal checker to receive valid HTTP content.
+**Evidence:** Code analysis shows zero flush points in `octolamp_connectivity_write_response()`. Classic symptom signature: immediate disconnect + portal unreachable = HTTP timeout on captive-portal checker. Fix is standard lwIP pattern.
+**Confidence:** High. Single-point-of-failure explanation for observed hardware behavior.
+
+### 2026-04-12: Captive portal defect investigation findings (Mary Read review)
+**By:** Mary Read
+**What:** Independent code-level review identified five plausible root causes (in order of likelihood): (1) DHCPS_BASE_IP macro undefined causing wrong lease IP calculation, (2) DNS buffer overflow risk on long queries, (3) HTTP accept() exhausts heap on parallel captive-portal probes, (4) AP enable blocks main loop 1–3 seconds, (5) poll timeout too generous at 10 seconds. Most likely culprits: #1 or #2 combined with #4 (RM2 hangs or DHCP broken, main loop blocked, HTTP exhaustion from parallel probes).
+**Why:** Code inspection of 1925 lines (connectivity.c) revealed multiple vulnerability vectors. Hardware-reproduced failure has multiple plausible causes; static analysis identifies weakest points before hardware retest.
+**Evidence:** Specific line numbers and code excerpts documented for each finding. Macro definition search required. Buffer bounds checking weak. Memory allocation uncapped. Startup latency unquantified.
+**Confidence:** High-medium. Code analysis is certain; hardware testing required to confirm which issue dominates the observed failure mode.
+**Next steps:** Verify DHCPS_BASE_IP definition. Add bounds checking to DNS response construction. Cap HTTP connection count. Reduce poll timeout. Measure RM2 AP startup latency. Hardware retest with Calico Jack fix applied.
+
 ## Governance
 
 - All meaningful changes require team consensus

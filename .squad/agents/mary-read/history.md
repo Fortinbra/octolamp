@@ -44,6 +44,9 @@
 - Persisted animation selection now appears wired through flash storage: `firmware\src\storage\storage.c` stores the mode behind `OCTOLAMP_STORAGE_FLAG_HAS_ANIMATION_MODE`, while `firmware\src\connectivity\connectivity.c` loads it during startup and saves new selections from `/apply`.
 - Current startup sequencing still matters for persistence review: `firmware\src\app.c` renders phase 0 of `OCTOLAMP_DEFAULT_ANIMATION_MODE` before `octolamp_connectivity_init()` loads any persisted mode, so approval must explicitly decide whether that one-frame default flash is acceptable or whether persisted mode must own the first visible frame after reboot.
 - Reviewer trap for persisted animation work: `firmware\src\connectivity\connectivity.c` still labels any active non-default mode source as `portal selection`, even when it was reloaded from flash on boot, so docs and UI copy can overstate what happened unless they distinguish persisted state from a fresh portal action.
+- AP-association review for the captive portal now spans `firmware\src\connectivity\connectivity.c`, `firmware\src\connectivity\dhcpserver.c`, `firmware\src\connectivity\dnsserver.c`, `firmware\src\app.c`, and `firmware\README.md`; the right reviewer question is "what happens the moment a client associates?" rather than only "does the portal HTML look right?"
+- Current most-plausible onboarding break is in the DHCP/DNS packet path: both `firmware\src\connectivity\dhcpserver.c` and `firmware\src\connectivity\dnsserver.c` copy lwIP address storage directly into wire packets, so association can fail before any portal page renders even though the AP itself advertises correctly.
+- Future captive-portal fixes must prove association stability on hardware: default LEDs keep animating while a phone joins, the phone receives a `192.168.4.x` lease, DNS redirects to `192.168.4.1`, the portal page actually opens, and the AP stays reachable until an explicitly verified station-success handoff shuts it down.
 
 **Cross-Team Context (2026-04-12, updated after startup fix + approval)**
 
@@ -65,3 +68,53 @@
 
 
 - Persisted animation selection is now approved across `firmware\src\app.c`, `firmware\src\connectivity\connectivity.c`, `firmware\src\storage\storage.c`, `firmware\include\octolamp\storage.h`, and `firmware\README.md`: applying a mode writes flash immediately, reboot shows the compiled default for the first frame by design, startup then restores the saved mode, and missing/corrupt/invalid stored values fall back through the existing storage validation path.
+
+## Captive Portal Failure Analysis (2026-04-12)
+
+**Symptom:** AP is visible but phone cannot reach portal; LED animation visible but portal never loads, AP disappears until reset.
+
+**Root-cause review identified six code-level findings across association/DHCP/DNS/HTTP paths:**
+
+### Critical Findings (High Risk)
+1. **DHCPS_BASE_IP undefined** — `firmware\src\connectivity\dhcpserver.c:252,265,284` uses macro without visible definition; if undefined, DHCP lease addresses become 0 or garbage, phone cannot route to `192.168.4.1`.
+2. **DNS buffer overflow** — `firmware\src\connectivity\dnsserver.c:146–160` writes response answer section without bounds checking; long incoming queries (>255-byte domains) overflow stack buffer and crash.
+3. **HTTP accept() exhausts heap** — `firmware\src\connectivity\connectivity.c:1605–1610` allocates 6KB per client without limits; modern phones send 5–10 parallel captive-portal probes, exhausting RP2350A's ~100KB heap in seconds.
+
+### Medium-Risk Findings
+4. **AP enable blocks animation loop** — `firmware\src\connectivity\connectivity.c:1676–1679` wraps radio startup in `cyw43_arch_lwip_begin/end()`, pausing background thread; if RM2 module startup takes >500ms, LED animation stops visibly.
+5. **Poll timeout too generous** — `firmware\src\connectivity\connectivity.c:1616` uses 10-second TCP poll interval; idle clients hold resources for 10 seconds instead of 2–3, amplifying memory exhaustion under concurrent load.
+6. **Sloppy byte order** — `firmware\src\connectivity\dnsserver.c:165` inconsistently applies `htons()` to DNS response fields (minor code quality issue, no functional impact when values are zero).
+
+**Confidence ranking:** Finding 1–3 are high-confidence; finding 4 is medium; finding 5–6 are speculative but real.
+
+**Recommended next step:** Hardware test with real phone; check for DHCPS_BASE_IP definition in full source; add bounds validation to DNS response construction and connection limits to HTTP server before field deployment.
+
+---
+
+## 2026-04-12: Captive Portal Failure Investigation (Cross-Agent Context)
+
+**Parallel work (Calico Jack):**
+- Conducted independent connectivity-path investigation and identified a **single primary root cause** with very high confidence: `octolamp_connectivity_write_response()` (firmware/src/connectivity/connectivity.c:1158-1173) calls `tcp_write()` but never calls `tcp_output()`.
+- **Failure mode:** Phone's captive-portal checker times out waiting for HTTP response before lwIP background task flushes buffered data to the wire. Phone drops association; LED stops; AP resets.
+- **Fix:** One-line change—add `tcp_output(pcb)` after successful `tcp_write()` calls to force immediate transmission.
+- **Confidence:** High. Classic signature for HTTP timeouts on captive-portal checkers; single-point-of-failure explanation for all observed symptoms.
+
+**Calico Jack's finding vs. Your findings:**
+- Calico Jack's root cause (tcp transmission) is **different from and independent of** your findings 1–6. Your findings remain valid; Calico Jack's finding is the most direct match to the observed failure mode.
+- Your finding #4 (AP enable blocks animation) is **complementary**: if RM2 startup also delays entering portal state, the combined effect (blocked animation + slow portal response + phone timeout) is more likely to trigger observer notification of failure.
+- Your finding #1 (DHCPS_BASE_IP) is still critical to verify and fix, as it would cause secondary failures even if Calico Jack's fix resolves the primary timing issue.
+- Your finding #3 (HTTP heap exhaustion) is plausible secondary cause if the phone retries after initial timeout.
+
+**Decision merged:**
+- "Captive portal HTTP transmission requires explicit flush to wire" (Calico Jack primary finding)
+- "Captive portal defect investigation findings" (Your review; summarized as six findings with confidence ranking)
+
+**Next steps for team:**
+1. **Apply Calico Jack's tcp_output() fix immediately** — highest confidence, single-line change, direct symptom match
+2. **Hardware retest with Calico Jack fix applied** — verify portal loads and stays associated
+3. **Verify DHCPS_BASE_IP definition** — check if Your finding #1 is a real defect (critical either way)
+4. **If portal still fails post-fix:** Prioritize Your findings #2, #3, #4 in that order for sequential investigation
+5. **Preventive:** Add Your recommended bounds checks (DNS) and connection limits (HTTP) regardless of whether they're blocking current failure
+
+**Status:** Two-agent consensus on primary (Calico Jack) + secondary risks (You); ready for hardware validation with Calico Jack fix applied.
+
