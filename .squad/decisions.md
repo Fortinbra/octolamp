@@ -2,6 +2,11 @@
 
 ## Active Decisions
 
+### 2026-04-12: Firmware gitignore hygiene stays explicit and narrow
+**By:** Bartholomew Roberts
+**What:** Keep repository ignore rules explicit and narrow: ignore local Copilot and per-user VS Code state, and ignore firmware CMake/Ninja build outputs and produced binaries under `firmware\`, while leaving source, docs, and committed project configuration trackable.
+**Why:** This keeps board bring-up and toolchain setup boring for the next person. Generated firmware artifacts stop polluting status during local builds, but the ignore rules are still scoped tightly enough that future shared configuration in `firmware\` or `.vscode\` can be committed deliberately.
+
 ### 2026-04-12: Default LED animation stays in the LED module
 **By:** Anne Bonny
 **What:** The default firmware animation now renders a full-chain rainbow chase through `octolamp_led_strip_render_rainbow_chase`, while `src\app.c` only advances the phase and timing.

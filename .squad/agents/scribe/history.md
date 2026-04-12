@@ -10,7 +10,14 @@
 
 The squad is cast from Famous Pirates and is centered on firmware work inside `firmware\`.
 
+### Scribe Role
+
+- Silent. Never speaks to the user. Works in the background.
+- Owns `.squad/log/`, `.squad/decisions.md`, `.squad/decisions/inbox/`, cross-agent context propagation.
+
 ## Recent Updates
+
+📌 **2026-04-12T01:36:18Z:** Merged Bartholomew Roberts firmware gitignore decision into decisions.md. Updated Bartholomew Roberts history with platform context and decisions log. Committed orchestration state.
 
 📌 Team cast finalized on 2026-04-12 for Pico SDK firmware work.
 
