@@ -29,6 +29,12 @@
 - Keeping the HTTP status surface alive across AP-to-STA handoff makes Wi-Fi setup readable without relying on disabled serial logs; the main implementation lives in `firmware\src\connectivity\connectivity.c`, with the promise documented in `firmware\include\octolamp\connectivity.h` and `firmware\README.md`.
 - Persisted animation mode already rides the flash-backed storage layer: `firmware\src\connectivity\connectivity.c` loads the saved enum during `octolamp_connectivity_init()` and writes new selections immediately through `octolamp_storage_save_animation_mode()`.
 - Reboot behavior must stay explicit: `firmware\src\app.c` shows the compiled startup default first, then runtime can switch to the saved animation once connectivity startup restores it; keep `firmware\src\connectivity\connectivity.c`, `firmware\include\octolamp\connectivity.h`, and `firmware\README.md` aligned on that handoff.
+- For phone-facing captive portal work here, keep the HTTP surface boring: a small HTML page from `firmware\src\connectivity\connectivity.c`, explicit `Content-Length`, conservative no-cache headers, and clean `Connection: close` semantics beat richer styling.
+- If lwIP `tcp_close()` returns `ERR_MEM` after a response is fully acknowledged, do not immediately abort the client socket; mark the Octolamp HTTP slot pending-close and retry from `sent`/`poll` so real phones see a graceful portal response.
+- The current portal-rendering compatibility seam lives in `firmware\src\connectivity\connectivity.c`; a successful rebuild artifact lands at `firmware\build\octolamp_firmware.uf2`.
+- LED-count capacity work here is safest when the firmware keeps a separate build-time ceiling (`OCTOLAMP_LED_COUNT`) and startup default active length (`OCTOLAMP_DEFAULT_LED_COUNT`), with storage and portal validation both bounded by the ceiling while startup still honors the saved count before the first visible frame.
+- Gamma correction for WS2812 output should stay centralized in `firmware\src\led\led_strip.c` at the final emit path, so animations and stored pixel intent remain linear RGB.
+- The Adafruit-style `gamma8` lookup now lives alongside the LED output pack step; `firmware\README.md` documents that brightness limiting and gamma correction both happen right before pixels are sent.
 
 ## Team Decisions & History
 

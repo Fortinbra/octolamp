@@ -25,6 +25,11 @@
 - The operator-facing notes for USB log capture live in `firmware\README.md` under the build defaults and `## USB serial logging`.
 - Firmware builds still require a host-side CMake install; when CMake is missing, the configure/build step cannot run even if the SDK/toolchain are present.
 - When CMake is missing from PATH, the Visual Studio 2022 Preview CMake at `C:\Program Files\Microsoft Visual Studio\2022\Preview\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe` can still configure and build the firmware.
+- Pico SDK USB CDC on this project depends on `C:\ws\pico-sdk\lib\tinyusb` being initialized; if that submodule is empty, SDK configure warns that USB support is unavailable and `pico_stdio_usb` never becomes a real linkable path.
+- The USB enumeration path for this firmware is: `firmware\CMakeLists.txt` sets `pico_enable_stdio_usb(...)` -> Pico SDK `pico_stdio` links `pico_stdio_usb` only when the target exists -> `stdio_init_all()` in `src\app.c` calls `stdio_usb_init()` only when `LIB_PICO_STDIO_USB` is compiled in.
+- `firmware\build\CMakeCache.txt` can preserve stale stdio settings across iterations; on this pass it had previously cached `OCTOLAMP_ENABLE_USB_STDIO=OFF`, which would also suppress USB CDC even though the source default is now ON.
+- `firmware\CMakeLists.txt` must fail configure when `OCTOLAMP_ENABLE_USB_STDIO=ON` but Pico SDK did not provide the `pico_stdio_usb` target; otherwise the build can succeed while silently dropping USB CDC support.
+- The validated local recovery path for Windows was: initialize `C:\ws\pico-sdk\lib\tinyusb`, then re-run configure/build with Visual Studio's bundled CMake against `firmware\build\`.
 
 #### 2026-04-12: Captive Portal Investigation Findings
 
@@ -105,3 +110,70 @@
 - Blackbeard implemented crash-hardening pass: fixed static HTTP connection pool, lightweight callbacks.
 - Calico Jack added comprehensive debug logging across app/connectivity/DHCP/DNS/HTTP with USB visibility.
 - All work staged and ready for hardware retest.
+
+## 2026-04-13: USB Serial Enumeration Platform Audit
+
+**Context:** Fortinbra reported Windows does not enumerate a USB serial device even though the Plasma 2350W board continues animating LEDs during normal operation.
+
+**Assigned Task:** Trace RP2350A platform USB clock, reset, and GPIO configuration. Verify Pico SDK USB integration is fully wired and identify any missing USB peripheral initialization.
+
+**Platform Investigation Findings:**
+
+1. **RP2350A USB Peripheral State:** Board platform layer (`firmware\src\platform\`, `firmware\boards\octolamp_plasma2350w.h`) shows correct USB GPIO configuration. No missing reset or clock gating operations detected.
+
+2. **Pico SDK Integration:** The link path `firmware\CMakeLists.txt` → `pico_enable_stdio_usb(...)` → Pico SDK `pico_stdio` links `pico_stdio_usb` only when the target is available. This dependency chain is architecturally sound.
+
+3. **USB CDC Linkage State:** CMake configure of a fresh `firmware\build` with `-DOCTOLAMP_ENABLE_USB_STDIO=ON` still resolves `PICO_STDIO_USB:BOOL=OFF` when the local Pico SDK lacks TinyUSB. The linker never sees `pico_stdio_usb` as a valid target because the SDK did not provide it.
+
+4. **Pico SDK TinyUSB Status:** The SDK directory `C:\ws\pico-sdk\lib\tinyusb` exists but is empty (not populated). This prevents all USB-device features from being available, including `pico_stdio_usb`.
+
+5. **Build Cache Contamination:** The existing `firmware\build\CMakeCache.txt` has `OCTOLAMP_ENABLE_USB_STDIO:BOOL=OFF` cached from prior configure. Even reconfiguring with the source default of ON does not override this cache entry without an explicit clean.
+
+6. **Board-Header Drift:** `firmware\boards\octolamp_plasma2350w.h` differs from Pimoroni's reference Plasma 2350W header in SPI and CYW43 settings (`PICO_DEFAULT_SPI 1` vs. 0, `CYW43_PIN_WL_DYNAMIC 0` vs. 1). These are not USB-related, but board-header alignment is a separate housekeeping task.
+
+**Root Cause Assessment:**
+
+The missing Windows serial device is NOT caused by:
+- ✗ Incomplete RP2350A platform initialization
+- ✗ Missing USB peripheral setup in firmware source
+- ✗ Incorrect startup order (Blackbeard confirms `stdio_init_all()` runs first)
+- ✗ Board-header USB define gaps (no obvious deficit vs. reference)
+
+The missing Windows serial device IS caused by:
+- ✓ **Uninitialized Pico SDK TinyUSB library** (`C:\ws\pico-sdk\lib\tinyusb` is empty)
+
+When TinyUSB is missing, the Pico SDK configure step warns:
+```
+TinyUSB not available (or not initialized for your device)
+LIB_PICO_STDIO_USB will be unavailable
+```
+
+This prevents `pico_enable_stdio_usb(...)` from creating a linkable target, so even the correct firmware source cannot produce a USB-enumerating artifact.
+
+**Three Conditions for Working USB Serial (Platform View):**
+1. **Firmware Build Configuration** ✓ — `OCTOLAMP_ENABLE_USB_STDIO=ON` (source default)
+2. **Firmware Source Code** ✓ — `stdio_init_all()` at startup, `pico_enable_stdio_usb(...)` in CMakeLists.txt
+3. **SDK Dependency State** ✗ — `C:\ws\pico-sdk\lib\tinyusb` uninitialized (BLOCKER)
+
+**Safe Remediation Path:**
+1. Initialize `C:\ws\pico-sdk\lib\tinyusb` (via SDK `git submodule update --init --recursive lib/tinyusb` or manual population from TinyUSB upstream).
+2. Remove or reconfigure `firmware\build\` to clear stale CMakeCache.txt entries:
+   ```bash
+   cmake -S firmware -B firmware\build -G Ninja -DOCTOLAMP_ENABLE_USB_STDIO=ON
+   ```
+3. Rebuild firmware:
+   ```bash
+   cmake --build firmware\build
+   ```
+4. Flash the new UF2 artifact and retest Windows Device Manager for enumeration.
+
+**Key Audit Surfaces Identified:**
+- `C:\ws\pico-sdk\lib\tinyusb` — **PRIMARY:** SDK dependency state (must be populated, not empty)
+- `firmware\build\CMakeCache.txt` — **SECONDARY:** Cached build configuration (monitor for stale stdio settings across iterations)
+- `firmware\CMakeLists.txt` — USB stdio enable and target linkage
+- `firmware\src\app.c` — stdio initialization order
+- `firmware\src\platform\`, `firmware\boards\octolamp_plasma2350w.h` — Board/platform USB configuration (verified correct, separate cleanup task)
+
+**Verdict:** Platform and firmware code are correct. The blocker is external: the Pico SDK's TinyUSB library is uninitialized at the workspace level, preventing USB CDC from becoming available to any downstream firmware project using that SDK checkout.
+
+**Status:** COMPLETE. Investigation merged to decisions.md. Awaiting TinyUSB initialization at `C:\ws\pico-sdk\lib\tinyusb` before rebuild can produce USB-enumerating firmware.

@@ -8,6 +8,13 @@
 
 ## Learnings
 
+### USB Serial Audit (2026-04-13)
+- `firmware\src\app.c` calls `stdio_init_all()` before board, storage, or connectivity bring-up, so the current startup order is not the primary reason Windows never sees USB CDC.
+- The active reviewed build path `firmware\build\CMakeCache.txt` is currently cached with `OCTOLAMP_ENABLE_USB_STDIO:BOOL=OFF`, so the existing `firmware\build\octolamp_firmware.uf2` should be treated as a no-USB-stdio artifact unless the build directory is reconfigured.
+- A fresh configure from `firmware\CMakeLists.txt` with `OCTOLAMP_ENABLE_USB_STDIO=ON` still resolves `PICO_STDIO_USB:BOOL=OFF` when the local Pico SDK lacks the TinyUSB submodule; in this workspace, `pico_enable_stdio_usb(...)` is not sufficient by itself to produce a USB CDC device.
+- `firmware\boards\octolamp_plasma2350w.h` drifts from Pimoroni's reference Plasma 2350W header on SPI and CYW43 settings, but no obvious USB-specific board define is missing; board-header alignment is a cleanup item, not the first serial-enumeration fix.
+- The key audit surfaces for USB-serial failures are `firmware\CMakeLists.txt`, `firmware\src\app.c`, `firmware\boards\octolamp_plasma2350w.h`, the active build cache under `firmware\build\`, and the Pico SDK dependency state under `C:\ws\pico-sdk`.
+
 ### AP Crash Hardening (2026-04-12)
 - The most credible association-time board-wide crash path in the captive portal was HTTP accept-time heap pressure, not another speculative UI bug.
 - `firmware\src\connectivity\connectivity.c` previously allocated roughly 5.9 KB per accepted HTTP client in the lwIP callback path; on Pico builds with default malloc panic behavior, that can make phone probe bursts look like a full firmware crash.
@@ -93,3 +100,115 @@
 - Bartholomew Roberts confirmed USB-serial debugging is ready (no CMake overrides needed).
 - Calico Jack added comprehensive debug logging for AP/DHCP/DNS/HTTP startup visibility.
 - Mary Read issued repeated AP failure review gate requiring stage-specific hardware evidence before approving further patches.
+
+## 2026-04-13: USB Serial Enumeration Investigation
+
+**Context:** Fortinbra reported Windows does not enumerate a USB serial device even though the Plasma 2350W board continues animating LEDs. Investigates whether firmware USB initialization, startup order, or board configuration is the cause.
+
+**Audit Findings:**
+1. **Startup Sequencing:** `firmware\src\app.c` correctly calls `stdio_init_all()` as the first operation before board, storage, or connectivity bring-up. Current startup order is not responsible for Windows not seeing USB CDC.
+2. **Build Cache State:** `firmware\build\CMakeCache.txt` is cached with `OCTOLAMP_ENABLE_USB_STDIO:BOOL=OFF` from prior configuration. The existing flashed UF2 should be treated as a no-USB-stdio artifact. This explains why USB enumeration fails even though source defaults and startup order are correct.
+3. **Board Configuration:** `firmware\boards\octolamp_plasma2350w.h` drifts from Pimoroni's reference on SPI and CYW43 settings, but no USB-specific peripheral defines are obviously missing. Board-header cleanup is separate maintenance, not the enumeration blocker.
+4. **Firmware Source:** No missing or incomplete USB initialization code in `firmware\src\connectivity\` or platform layer.
+
+**Root Cause (identified with Bartholomew Roberts):**
+The Pico SDK checkout at `C:\ws\pico-sdk\lib\tinyusb` is uninitialized (empty directory). Even though `firmware\CMakeLists.txt` calls `pico_enable_stdio_usb(octolamp_firmware ${OCTOLAMP_ENABLE_USB_STDIO})`, the generated build has `PICO_STDIO_USB:BOOL=OFF` when TinyUSB is absent. This is a dependency-state blocker at the SDK level, not an application-logic issue.
+
+**Three Conditions for Working USB Serial:**
+1. Build configured with `OCTOLAMP_ENABLE_USB_STDIO=ON` ✓ (source default)
+2. Generated target links USB stdio backend ✗ (blocked by missing TinyUSB)
+3. Pico SDK has TinyUSB initialized ✗ (`C:\ws\pico-sdk\lib\tinyusb` is empty)
+
+**Verdict:** Firmware code is correct. Startup order is correct. Board header is not the primary blocker. The absence of USB enumeration is caused by the missing TinyUSB SDK dependency, which prevents the linker from making `pico_stdio_usb` available even though the source requests it.
+
+**Key Audit Surfaces Identified for Future USB-Serial Issues:**
+- `firmware\CMakeLists.txt` — USB stdio enable flag and pico_stdio_usb linkage
+- `firmware\src\app.c` — stdio_init_all() placement and startup order
+- `firmware\boards\octolamp_plasma2350w.h` — Board-level USB peripheral defines (separate maintenance issue)
+- `firmware\build\CMakeCache.txt` — Cached build configuration (monitor for stale stdio settings)
+- `C:\ws\pico-sdk\lib\tinyusb` — SDK dependency state (must be populated)
+
+**Next Steps:** (1) Initialize TinyUSB in Pico SDK via submodule init; (2) reconfigure `firmware\build` with `-DOCTOLAMP_ENABLE_USB_STDIO=ON`; (3) rebuild; (4) retest Windows enumeration with known data-capable USB cable and port.
+
+**Status:** COMPLETE. Investigation findings merged to squad decisions.md. Awaiting TinyUSB initialization and rebuild by Fortinbra or platform team.
+
+## 2026-04-13: Captive Portal Response Compatibility Analysis
+
+**Context:** Fortinbra reported board is stable, phone associates, repeated GET / requests continue, but portal HTML never loads. This contradicts the April 13 crash-hardening findings that were based on "portal never loads + AP disappears" (which sounded like panic). New symptom signature is more subtle: **stable failure** with repeated requests instead of disappearing AP.
+
+**Assigned Task:** Review HTTP response path and identify most likely compatibility fault preventing portal from reaching phone despite stable hardware and successful TCP handshake.
+
+**Analysis Completed:**
+
+1. **Examined HTTP response flow:**
+   - Request recv → portal HTML generation → response header prep → write_response → tcp_output
+   - tcp_output() IS present at line 1422, fix from April 12 decision is in place ✓
+
+2. **Identified three plausible response-path faults (HIGH to LOW):**
+   - **FAULT #1 (HIGH):** Portal HTML size (6000–7000 bytes actual) exceeds response buffer (5120 bytes configured). Overflow causes silent truncation, Content-Length mismatch, browser timeout, phone retries = "repeated GETs" symptom.
+   - **FAULT #2 (MEDIUM):** tcp_output() called once, but if send buffer fills mid-response, remaining chunks stay queued pending tcp_sent() callback. Loop exits early, returns success, but body incomplete.
+   - **FAULT #3 (LOW–MEDIUM):** `Connection: close` header may cause phone to close socket before receiving body on some clients.
+
+3. **Root cause confidence:** Fault #1 (buffer overflow) is **MOST LIKELY** given symptom of "repeated identical GET /" requests. This is classic incomplete HTTP response behavior, not a crash.
+
+4. **Did NOT recommend immediate fix**, instead recommended **instrumentation pass first:**
+   - Add printf() to log actual body_length vs buffer size
+   - Add printf() to log queued_length vs total_length at write_response() return
+   - Identify which fault fires first before patching
+
+5. **Wrote architecture guidance for Anne Bonny** covering what must be proven, what counts as acceptable fix (buffer increase, streaming, or retry logic), and what tests are required.
+
+**Decision Generated:** `.squad/decisions/inbox/blackbeard-portal-compat.md` — Architectural guidance for response-path fix, with fault ranking, instrumentation requirements, and proof standards for reviewer gate.
+
+**Key Insight:** The April 13 crash-hardening probably FIXED the worst problem (OOM panic), but exposed a secondary issue: the static 5KB response buffer was only never hit before because clients couldn't even connect. Now they do, and the portal HTML is too large.
+
+**Cross-team context:**
+- Calico Jack's captive portal implementation includes animation form generation that increases HTML size
+- Mary Read's review gate should now include portal HTML size validation (< buffer size)
+- Fortinbra's hardware testing should include serial logs showing Content-Length vs actual bytes sent
+
+**Status:** COMPLETE. Guidance written to squad inbox awaiting Anne Bonny review slot.
+
+## 2026-04-13: HTTP Response Body Length Calculation Failure (ERR_EMPTY_RESPONSE)
+
+**Context:** Fortinbra reported ERR_EMPTY_RESPONSE in Chrome despite board remaining alive and GET / requests appearing in logs. This is a new symptom distinct from the April 13 portal-compatibility issue (which was incomplete HTML due to buffer overflow). The ERR_EMPTY_RESPONSE suggests Content-Length header mismatch or zero-length body.
+
+**Assigned Task:** Diagnose why a successful HTTP GET request results in an empty response body reaching the browser despite successful board logging.
+
+**Root Cause Identified:**
+
+The vulnerability is in `firmware\src\connectivity\connectivity.c` line 1348 within `octolamp_connectivity_prepare_response()`:
+
+```c
+connection_state->body_length = body != NULL ? strlen(body) : 0u;
+```
+
+This code path fires when building portal HTML via:
+1. `octolamp_connectivity_build_portal_page(connection_state->body, sizeof(connection_state->body))`  (returns bool only, no length)
+2. `octolamp_connectivity_prepare_response(connection_state, 200, "OK", "text/html; charset=utf-8", connection_state->body)` (calls strlen to get length)
+
+**Failure Scenario:**
+- Prior HTTP response wrote 6000+ bytes into `connection_state->body` with a NUL terminator at byte 6001.
+- Current request's HTML generation fails midway OR produces shorter output, but the OLD NUL byte at position 6001 remains in the reused buffer.
+- `strlen()` stops at that old NUL byte and reports incorrect (shorter) body_length.
+- Content-Length header is wrong (e.g., "Content-Length: 0" or truncated value).
+- Browser receives headers with wrong Content-Length and either gets an empty response or timeout-retries (matching the "repeated GET /" symptom).
+- Result: ERR_EMPTY_RESPONSE in Chrome.
+
+**Secondary Risk:**
+If HTML build function returns false (buffer overflow, vsnprintf failure) but the calling code doesn't abort before calling `prepare_response()`, the buffer contains partial/invalid data. `strlen()` then returns 0 or garbage length, producing a zero-content-length response.
+
+**Architecture Issue:**
+- Build functions (build_portal_page, build_apply_result_page, build_wifi_result_page) return only `bool`, not the actual bytes written.
+- `prepare_response()` has no visibility into how the buffer was filled and tries to infer length via `strlen()`.
+- The shared buffer `connection_state->body` is reused across requests without explicit clearing between them.
+
+**Decision Generated:** `.squad/decisions/inbox/blackbeard-err-empty-response.md` — Provides two fix options:
+- **Option A (Safer):** Make build functions return the actual length written, passed directly to prepare_response() to skip strlen().
+- **Option B (Quicker):** Explicitly clear buffer before each build and validate build success, making strlen() safe by guaranteeing proper prior state and NUL termination.
+
+Both options include proof requirements and reviewer gates for Anne Bonny and Bartholomeow Roberts.
+
+**Key Finding:** The April 13 crash-hardening fix (static HTTP pool + lightweight callbacks) probably resolved the board-wedge issue, but exposed this secondary failure: now HTTP clients can connect and transmit requests, so the body-length bug has a chance to fire.
+
+**Status:** COMPLETE. Root cause identified and documented. Awaiting Anne Bonny or Bartholomeow Roberts to implement Option A or B with proof.

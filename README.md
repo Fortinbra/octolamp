@@ -1,6 +1,10 @@
 # Octolamp
 A 3D printable, GitHub infused, WiFi enabled smart light powered by [WLED](https://kno.wled.ge/) and compatible with [Home Assistant](https://www.home-assistant.io/)
 
+### Firmware Development
+
+This repository now also includes a Pico SDK firmware workspace in [`firmware\`](firmware/README.md) for the Pimoroni Plasma 2350W / RP2350A target. The default WS2812 strip length there is 160 LEDs and can be overridden at CMake configure time with `-DOCTOLAMP_LED_COUNT=<value>`.
+
 <img src="images/IMG_9122.jpg" alt="Picture of a fully constructed Octolamp" width="600" />
 
 ### Components
@@ -113,4 +117,3 @@ The fun part of this project is making it yourself, the lamp isn't officially so
 Instructions: https://github.com/martinwoodward/octolamp
 
 An 85% scale of the Lamp is available [here](models/octolamp_multipart_A1_mini.3mf) for those with smaller print beds.
-

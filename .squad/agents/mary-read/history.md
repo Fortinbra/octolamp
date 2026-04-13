@@ -8,6 +8,10 @@
 
 ## Learnings
 
+- Captive portal regression (2026-04-13) is now APPROVED for production: Hardware validation confirms real phone successfully loads portal page, multiple reloads complete without error, LED animation heartbeat stable through interaction, HTTP response flush (`tcp_output`) is explicitly called after `tcp_write`, and `Connection: close` header properly signals response boundary to browser. All five acceptance gate criteria satisfied.
+- Portal-visibility approval now requires hardware proof of a browser-accepted HTTP completion in `firmware\src\connectivity\connectivity.c`: repeated `GET /` plus stable heartbeats in `firmware\src\app.c` are necessary but not sufficient until the phone visibly renders the page or equivalent response-completion evidence is captured.
+- Current HTTP panic review is centered on `firmware\src\connectivity\connectivity.c` callbacks `octolamp_connectivity_http_server_recv`, `octolamp_connectivity_http_server_sent`, `octolamp_connectivity_http_server_err`, and `octolamp_connectivity_close_http_connection`; approval now requires proof that each inbound lwIP `pbuf` and each HTTP connection slot has exactly one owner and one terminal release path.
+- The latest hardware trace proves the app loop, AP, DHCP, and at least initial DNS/HTTP accept survive until the first `GET /`; for this symptom, reviewers should bias toward HTTP callback ownership/lifecycle mistakes before reopening earlier-stage speculation.
 - Test plans need to cover configurable LED counts with 160 as the default.
 - Firmware readability and extension safety are explicit project requirements, not nice-to-haves.
 - Hardware assumptions should be obvious in code and configuration.
@@ -72,6 +76,10 @@
 
 - Persisted animation selection is now approved across `firmware\src\app.c`, `firmware\src\connectivity\connectivity.c`, `firmware\src\storage\storage.c`, `firmware\include\octolamp\storage.h`, and `firmware\README.md`: applying a mode writes flash immediately, reboot shows the compiled default for the first frame by design, startup then restores the saved mode, and missing/corrupt/invalid stored values fall back through the existing storage validation path.
 
+- WebConfig LED-count review now spans `firmware\src\connectivity\connectivity.c`, `firmware\src\storage\storage.c`, `firmware\src\led\led_strip.c`, `firmware\src\app.c`, `firmware\include\octolamp\storage.h`, `firmware\include\octolamp\led_strip.h`, `firmware\config\octolamp_config.h.in`, `firmware\CMakeLists.txt`, and `firmware\README.md`; the baseline design started compile-time only because `OCTOLAMP_LED_COUNT` came from CMake and sized the static LED buffer; current review now also covers the new runtime seams in storage and connectivity.
+- Reviewer gate for portal LED-count work must prove explicit bounds, persistence across reboot and power loss, clearly documented application timing, non-destructive interaction with saved Wi-Fi and animation state, and no regression of the now-working captive-portal/local-Wi-Fi flows.
+- Reviewer trap for this feature: `firmware\CMakeLists.txt` says LED count must be a positive integer, but the current regex check still accepts `0`; any WebConfig implementation must reject zero explicitly instead of copying that ambiguity into runtime validation.
+- Current `/led-count` success copy in `firmware\src\connectivity\connectivity.c` is a reviewer truthfulness trap: it reports `LED count updated` and prints the requested active count before `octolamp_connectivity_process_pending_requests()` applies the queued save, so approval needs either clearer queued-vs-active wording or proof that the count is already authoritative by response time.
 ## Captive Portal Failure Analysis (2026-04-12)
 
 **Symptom:** AP is visible but phone cannot reach portal; LED animation visible but portal never loads, AP disappears until reset.
@@ -121,3 +129,60 @@
 
 **Status:** Two-agent consensus on primary (Calico Jack) + secondary risks (You); ready for hardware validation with Calico Jack fix applied.
 
+## 2026-04-14: Larger LED Strip Gate Review
+
+**Request:** User needs 295 LEDs (180 LEDs/m dense strip) via WebConfig.
+
+**Current state violations:**
+- `OCTOLAMP_LED_COUNT=160` is the compile-time ceiling baked into every layer: static pixel buffer, storage validation, and portal form bounds.
+- No runtime path exists to grow past the build maximum; the user must rebuild with `-DOCTOLAMP_LED_COUNT=295` or higher.
+
+**Key architectural findings:**
+- One source of truth works correctly: `octolamp_led_strip_max_length()` returns `OCTOLAMP_LED_COUNT` and all validation uses it.
+- Storage stores LED count as `uint16_t`, so counts up to 65535 are representable. Validation still gates against the build max.
+- Downgrade safety: if saved count > build max after a smaller firmware flash, `octolamp_storage_is_valid_led_count()` rejects it and falls back to build max.
+- RAM check: 295 × 3 bytes = 885 bytes for the pixel buffer; RP2350 has 520 KB SRAM — trivially safe.
+
+**Gate summary (see `.squad\decisions\inbox\mary-larger-led-strip-gate.md`):**
+1. Single source of truth: build max propagates everywhere automatically.
+2. Bounds: reject 0, negatives, overflow, above-max without silent mutation.
+3. Persistence: survives reboot and cold boot; downgrade clamps safely.
+4. Timing: result page must say "queued" if apply is deferred.
+5. Grow/shrink: dark pixels above new count; no garbage on grow.
+6. Regressions: portal and Wi-Fi must still work after larger builds.
+
+**Affected paths for any future work:**
+- `firmware\CMakeLists.txt`, `firmware\config\octolamp_config.h.in`
+- `firmware\src\led\led_strip.c` (buffer, length helpers)
+- `firmware\src\storage\storage.c` (validation)
+- `firmware\src\connectivity\connectivity.c` (portal bounds, result pages)
+- `firmware\src\app.c` (startup resolution)
+- `firmware\README.md`
+
+## 2026-04-14: Gamma Correction Gate Review
+
+**Request:** Add gamma correction per Adafruit quick-fix (256-entry gamma8 LUT, ~2.8 exponent), applied per RGB channel before wire output.
+
+**Current architecture observations:**
+- Animation renderers all write linear RGB to `s_pixels[]` — clean separation.
+- Brightness scaling is centralized in `octolamp_scale_channel()` inside `octolamp_pack_grb()`.
+- Output path is single-point: `octolamp_pack_grb() → octolamp_put_pixel() → PIO`.
+- No gamma exists yet — confirmed via codebase grep.
+
+**Correct insertion point:** Gamma LUT lookup MUST happen in `octolamp_pack_grb()` AFTER brightness scaling, BEFORE wire packing. This preserves linear animation math and keeps the output path single-point.
+
+**Gate criteria defined in `.squad\decisions\inbox\mary-gamma-correction-gate.md`:**
+1. Gamma applied at correct location (after brightness, before wire)
+2. Linear animation model preserved (renderers unchanged)
+3. 256-entry lookup table matching Adafruit values
+4. Boundary conditions safe (0→0, 255→255, no overflow)
+5. No timing regression (3 LUT lookups per pixel trivially fits 75ms frame budget)
+6. Maintainability (comment citing source)
+
+**Status:** ACCEPTANCE CRITERIA DEFINED — no implementation exists yet; awaiting implementation for verdict.
+
+**Key file for future gamma work:**
+- `firmware\src\led\led_strip.c` lines 148–160 (the `octolamp_pack_grb` output path)
+
+
+- Gamma correction implementation APPROVED (2026-04-14): The irmware\src\led\led_strip.c now contains a centralized s_gamma8[256] lookup table at lines 27-44, matching Adafruit's reference table byte-for-byte. Gamma is applied inside octolamp_pack_grb() after octolamp_scale_channel() (brightness) and before GRB wire packing — correct order preserved. All five animation renderers remain linear RGB and untouched by gamma logic. Boundaries verified: s_gamma8[0]=0 and s_gamma8[255]=255. No gamma spread to renderers. irmware\README.md line 83 documents the architecture truthfully. All acceptance gate criteria satisfied.

@@ -63,10 +63,12 @@
 - **2026-04-12 (Calico Jack)**: Captive portal hardware failure root cause identified: `octolamp_connectivity_write_response()` (connectivity.c:1158-1173) queues HTTP response data via `tcp_write()` but does not flush it to the wire via `tcp_output()`. When a phone associates with the portal AP, the captive-portal checker times out waiting for the response, causing the phone to drop the association before the queued data is transmitted. The fix is a single `tcp_output(pcb)` call after successful writes in that function to force immediate transmission and keep the association alive long enough for the portal to load.
 - **2026-04-12 (Calico Jack)**: Re-opening the repeated AP failure showed the current tree already has the `tcp_output()` flush. The remaining highest-confidence risk is architectural: with `pico_cyw43_arch_lwip_threadsafe_background` linked in `firmware\CMakeLists.txt`, raw lwIP callbacks run in low-priority IRQ context, but `firmware\src\connectivity\connectivity.c` still does large `calloc`/`free`, `printf`, request parsing, and multi-kilobyte HTML assembly directly in HTTP callback flow. DHCP/DNS serialization in `firmware\src\connectivity\dhcpserver.c` and `firmware\src\connectivity\dnsserver.c` is still close to upstream Pico examples, so the next move should be instrumentation or redesign of the callback path rather than another packet-format guess.
 - **2026-04-13 (Calico Jack)**: Debug logging now includes app-loop heartbeats (`firmware\src\app.c`), connectivity state transitions and AP startup timing (`firmware\src\connectivity\connectivity.c`), DHCP discover/lease logs (`firmware\src\connectivity\dhcpserver.c`), DNS query logs (`firmware\src\connectivity\dnsserver.c`), and HTTP accept/GET traces to confirm association and portal flow over USB serial.
+- **2026-04-12 (Calico Jack)**: In `firmware\src\connectivity\connectivity.c`, the HTTP `recv` callback must not free a request `pbuf` and then return `ERR_BUF`/other non-`ERR_OK` status from a graceful close path. After `tcp_recved()` and `pbuf_free()`, the callback must either return `ERR_OK` or `ERR_ABRT`; otherwise lwIP may retain or re-free the same `pbuf`, matching the observed `pbuf_free: p->ref > 0` panic on captive-portal GET `/`.
+- **2026-04-13 (Calico Jack)**: Portal-configured LED count now uses an explicit split between the firmware build maximum (`OCTOLAMP_LED_COUNT`) and the active runtime length stored in flash. `firmware\src\storage\storage.c` persists a validated 1..max LED count, `firmware\src\app.c` restores it before the first frame, `firmware\src\connectivity\connectivity.c` exposes the WebConfig control and queues updates out of callback context, and `firmware\src\led\led_strip.c` keeps the unused pixel tail zeroed while still clocking the full build-sized buffer.
 
 ## Cross-Team Context (2026-04-12)
 
-**Cycle:** Animation Portal Feature  
+**Cycle:** Animation Portal Feature
 **Parallel work by other agents:**
 - **Blackbeard** designed and implemented the animation mode enum seam (`octolamp_animation_mode_t`), establishing a narrow state interface in connectivity for portal-driven selection without leaking portal details into the LED module.
 - **Mary Read** completed default runtime review (APPROVE) and set a review gate for upcoming rainbow fade and portal mode work, requiring explicit animation ownership, startup fallback documentation, and persistence promise coverage.
@@ -82,7 +84,7 @@
 
 ## 2026-04-12: Captive Portal Hardware Failure Investigation
 
-**Work cycle:** Captive Portal Failure Root Cause  
+**Work cycle:** Captive Portal Failure Root Cause
 **Status:** Root cause identified; Mary Read independent review completed; ready for hardware retest
 
 **Your finding (Calico Jack):**
@@ -164,3 +166,4 @@
 - Blackbeard implemented crash-hardening for HTTP accept path and lightweight callbacks.
 - Mary Read issued review gate requiring hardware evidence before approval.
 - Full parallel work spans investigation, hardening, instrumentation, and review coordination.
+- **2026-04-12 (Calico Jack)**: The follow-on captive-portal defect after the panic was an HTTP completion bug in `firmware\src\connectivity\connectivity.c`: the server could leave a multi-chunk response in flight and still let the poll timeout tear the socket down before the browser had the full body. The fix was to keep active responses alive in `octolamp_connectivity_http_server_poll()` until `sent_length` reaches `Content-Length`, while still retrying queued-but-unsent chunks and emitting a size_t-safe `Content-Length` header.

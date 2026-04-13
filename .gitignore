@@ -1,1 +1,32 @@
 .DS_Store
+# Squad: ignore runtime state (logs, inbox, sessions)
+.squad/orchestration-log/
+.squad/log/
+.squad/decisions/inbox/
+.squad/sessions/
+# Squad: SubSquad activation file (local to this machine)
+.squad-workstream
+
+# Local tool state
+.copilot/
+.vscode/settings.json
+.vscode/launch.json
+.vscode/tasks.json
+.vscode/c_cpp_properties.json
+
+# Firmware build outputs
+firmware/build/*
+firmware/**/CMakeFiles/
+firmware/**/CMakeCache.txt
+firmware/**/cmake_install.cmake
+firmware/**/build.ninja
+firmware/**/.ninja_deps
+firmware/**/.ninja_log
+firmware/**/compile_commands.json
+firmware/**/*.elf
+firmware/**/*.uf2
+firmware/**/*.bin
+firmware/**/*.hex
+firmware/**/*.map
+firmware/**/*.dis
+build/
